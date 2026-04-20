@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preload" href="SpaceGrotesk.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" type="text/css" href="styles.css">
+    <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+    <title>Neural Data Acquisition</title>
+</head>
+<body>
+    <div id="app-container">
+        <div id="welcome-screen" class="screen">
+            <div class="header-container">
+                <div class="logo-wrapper">
+                    <div class="hex-outer"></div>
+                    <div class="hex-inner"></div>
+                    <div class="core-dot"></div>
+                </div>
+                <h1 class="main-title">Welcome<br>Data acquisition</h1>
+                <p class="sub-title">Subject Data</p>
+                <span id="mode-indicator" style="display:inline-block; margin-top:6px; padding:3px 10px; border-radius:4px; font-size:0.65rem; font-family:'Space Grotesk',sans-serif; background:rgba(0,242,255,0.15); color:#00f2ff; letter-spacing:1px;"></span>
+            </div>
+            
+            <div class="glass-card scrollable">
+                <div class="input-row">
+                    <label>Subject ID</label>
+                    <input type="text" id="subName" placeholder="SUB_001">
+                </div>
+                
+                <div class="input-row align-top">
+                    <label>Substance Usage</label>
+                    <div class="input-content-wrapper">
+                        <div class="checkbox-group">
+                            <label><input type="checkbox" value="Caffeine" onchange="toggleDetails(this)"> Caffeine</label>
+                            <label><input type="checkbox" value="Alcohol" onchange="toggleDetails(this)"> Alcohol</label>
+                            <button onclick="addOtherSubstance()" class="btn-small">+ Add Other</button>
+                        </div>
+                        <div id="substance-details-container"></div>
+                    </div>
+                </div>
+
+                <div class="input-row">
+                    <label>Last Meal (hrs)</label>
+                    <input type="number" id="subMeal" value="0">
+                </div>
+                <div class="input-row">
+                    <label>Number of Cycles</label>
+                    <input type="number" id="numCycles" value="5" min="1" step="1">
+                    <span id="cycle-info" style="font-size:0.65rem; color:#888; margin-top:2px;"></span>
+                </div>
+                <div class="input-row align-top">
+                    <label>Save Location</label>
+                    <div class="input-content-wrapper">
+                        <input type="text" id="saveDir" placeholder="~/Documents/EEG_Recordings">
+                        <button onclick="pickSaveDir()" class="btn-small" style="margin-top:6px; width:100%;">Browse…</button>
+                    </div>
+                </div>
+                <button onclick="showInstructions()" class="btn-primary">Initialize Link</button>
+            </div>
+        </div>
+
+        <div id="instruction-screen" class="screen" style="display:none;">
+            <h1 class="main-title" style="color:var(--accent); margin-bottom:20px;">Protocol Guide</h1>
+            <div class="glass-card instruction-text">
+                <div class="guide-item"><span>STEP 1</span> Focus gaze on the <b>central crosshair</b> at all times.</div>
+                <div class="guide-item"><span>STEP 2</span> <b>REST (blue circle):</b> You <b>may blink</b> here. Clear your mind.</div>
+                <div class="guide-item" id="guide-directions"><span>STEP 3</span> <b>LEFT / RIGHT:</b> Imagine the movement as the arrow appears. <b>Do NOT blink.</b></div>
+                <div class="guide-item" id="guide-pattern"><span>STEP 4</span> Pattern: <b>REST → LEFT or RIGHT → REST → LEFT or RIGHT → …</b></div>
+                <button onclick="startMindfulness()" class="btn-primary accent">Enter Mindfulness Phase</button>
+            </div>
+        </div>
+
+        <div id="mindfulness-screen" class="screen mindfulness-bg" style="display:none;">
+            <div class="mindfulness-overlay"></div>
+            <div class="mindfulness-content">
+                <h1 class="main-title">Mindfulness</h1>
+                <p class="sub-title" style="color: #fff; letter-spacing: 6px;">Relax your mind</p>
+                <div class="mindfulness-ui-wrapper">
+                    <svg class="progress-ring" width="240" height="240">
+                        <circle class="progress-ring__bg" stroke="rgba(255,255,255,0.2)" stroke-width="10" fill="transparent" r="100" cx="120" cy="120"/>
+                        <circle id="mindfulness-circle" class="progress-ring__circle" stroke="var(--accent)" stroke-width="10" fill="transparent" r="100" cx="120" cy="120"/>
+                    </svg>
+                    <div class="timer-display" id="mindfulness-timer">60</div>
+                </div>
+                <p class="mindfulness-text">Clear your thoughts. Breathe deeply. Remain still.</p>
+            </div>
+        </div>
+
+        <canvas id="testCanvas" style="display:none;"></canvas>
+
+        <div id="closing-screen" class="screen" style="display:none;">
+            <div class="glass-card">
+                <h1 style="color:var(--accent)">Sync Complete</h1>
+                <p id="data-log">Neural mapping finalized.</p>
+                <button onclick="resetToHome()" class="btn-outline">Return to Terminal</button>
+            </div>
+        </div>
+    </div>
+    <!-- Quality overlay strip -->
+    <div id="quality-overlay" style="
+        position: fixed; bottom: 0; left: 0; right: 0;
+        display: flex; justify-content: center; gap: 12px;
+        padding: 6px 16px;
+        background: rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(6px);
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 13px; color: #ccc;
+        z-index: 9999;
+    "></div>
+    <script>
+    function updateChannelQuality(quality) {
+        var el = document.getElementById('quality-overlay');
+        if (!el) return;
+        var colorMap = { good: '#3dba55', marginal: '#f5c842', bad: '#e04040', idle: '#555555' };
+        var html = '';
+        var keys = Object.keys(quality).sort(function(a, b) { return Number(a) - Number(b); });
+        keys.forEach(function(ch) {
+            var status = quality[ch];
+            var color = colorMap[status] || '#555555';
+            html += '<span style="display:inline-flex;align-items:center;gap:4px;">'
+                  + '<span style="width:8px;height:8px;border-radius:50%;background:'
+                  + color + ';display:inline-block;"></span>Ch ' + ch
+                  + '</span>';
+        });
+        el.innerHTML = html;
+    }
+    </script>
+    <script>
+    (function() {
+        var p = new URLSearchParams(window.location.search);
+        var mode = (p.get("mode") || "LR").toUpperCase();
+        var labels = { LR: "Mode: 1D Left / Right", UD: "Mode: 1D Up / Down", "2D": "Mode: 2D Cursor Task" };
+        var el = document.getElementById("mode-indicator");
+        if (el) el.textContent = labels[mode] || ("Mode: " + mode);
+        var info = document.getElementById("cycle-info");
+        if (info && mode === "2D") info.textContent = "Each cycle = 4 trials (L/R/U/D)";
+        else if (info) info.textContent = "Each cycle = 2 trials";
+    })();
+    </script>
+    <script src="app.js"></script>
+</body>
+</html>
