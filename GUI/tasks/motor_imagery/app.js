@@ -160,7 +160,8 @@ function createSubstanceBox(title, container, id, isOther = false) {
 // --- Screen navigation -------------------------------------------------------
 function showInstructions() {
     if (!document.getElementById('subName').value) return alert("Subject ID Required");
-    if (!document.getElementById('saveDir').value) return alert("Save Location Required");
+    const isBrowser = location.protocol === 'https:' || location.protocol === 'http:';
+    if (!isBrowser && !document.getElementById('saveDir').value) return alert("Save Location Required");
     document.getElementById('welcome-screen').style.display = 'none';
     document.getElementById('instruction-screen').style.display = 'block';
 }
